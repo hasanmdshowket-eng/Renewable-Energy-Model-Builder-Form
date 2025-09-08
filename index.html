@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Renewable Energy — Project Progress Recorder</title>
+  <meta name="theme-color" content="#1d4ed8" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Try to load docx for .docx export; if blocked/offline we’ll fall back cleanly -->
+  <script src="https://cdn.jsdelivr.net/npm/docx@8.1.0/build/index.umd.js" defer></script>
+
+  <style>
+    :root { --ring: 2px solid #1d4ed8; }
+    body { font-family: 'Lora', serif; background-color: #f0f4f8; }
+    .top-nav-btn { padding: 8px 14px; border-radius: 10px; font-weight: 600; cursor: pointer; transition: transform .2s ease, box-shadow .2s ease; }
+    .top-nav-btn.active { background:#1d4ed8; color:#fff; transform: scale(1.04); box-shadow: 0 8px 20px rgba(29,78,216,.25); }
+    .top-nav-btn:focus-visible, .action:focus-visible { outline: var(--ring); outline-offset: 2px; }
+    .card { background:#fff; border-radius: 16px; box-shadow: 0 10px 30px rgba(17,24,39,.08); }
+    .section { display: none; }
+    .section.active { display: block; }
+    .badge { border-radius: 999px; padding: 2px 8px; font-size: 12px; }
+    .grid-auto { display:grid; grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); gap: 12px; }
+    .req::after { content:" *"; color:#ef4444; }
+    @media (prefers-reduced-motion: reduce) { .top-nav-btn { transition:none !important; } }
+    @media print { header, footer, .no-print { display:none !important; } body { background:#fff; } }
+    /* tiny toast */
+    #toast { position: fixed; right: 16px; bottom: 16px; background:#111827; color:#fff; padding:10px 14px; border-radius:12px; box-shadow:0 10px 24px rgba(0,0,0,.2); opacity:0; transform: translateY(6px); pointer-events:none; transition: opacity .2s, transform .2s; }
+    #toast.show { opacity:1; transform: translateY(0); }
+  </style>
+</head>
+<body class="min-h-screen p-4">
+  <div class="w-full max-w-6xl mx-auto card overflow-hidden">
+    <!-- Sticky Header -->
+    <header class="sticky top-0 z-10 bg-white/80 backdrop-blur border-b border-gray-200">
+      <div class="px-3 py-2 flex items-center gap-2">
+        <nav id="tabs" class="flex flex-wrap items-center gap-1 text-sm md:text-base" aria-label="Sections">
+          <button class="top-nav-btn active" data-target="intake" type="button">🧭 Intake</button>
+          <button class="top-nav-btn" data-target="activities" type="button">🛠️ Activities</button>
+          <button class="top-nav-btn" data-target="measurements" type="button">📏 Measurements</button>
+          <button class="top-nav-btn" data-target="review" type="button">📑 Review & Export</button>
+        </nav>
+        <div class="ml-auto flex items-center gap-2">
+          <a href="index.html" class="top-nav-btn action no-print" title="Back to presentation">↩️ Presentation</a>
+          <button id="saveBtn" class="top-nav-btn action no-print" type="button" title="Save now">💾 Save</button>
+          <button id="clearBtn" class="top-nav-btn action no-print" type="button" title="Clear all">🧹 Clear</button>
+          <button id="printBtn" class="top-nav-btn action" type="button" title="Print handout">🖨️ Print</button>
+        </div>
+      </div>
+      <div class="h-1.5 bg-gray-100"><div id="progress" class="h-1.5 bg-blue-600 w-0 transition-[width]"></div></div>
+    </header>
+
+    <!-- Main -->
+    <main class="p-6 md:p-10 space-y-8" role="main" aria-live="polite">
+      <!-- Intake -->
+      <section id="intake" class="section active">
+        <div class="mb-6">
+          <h2 class="text-2xl md:text-3xl font-bold">Project Intake</h2>
+          <p class="text-gray-600">Record group identity and supervisors. Fields marked with * are required.</p>
+        </div>
+        <div class="grid-auto">
+          <label class="block">
+            <span class="req font-semibold">Group</span>
+            <select id="group" class="mt-1 w-full border rounded-lg p-2 focus:outline-none focus:ring focus:ring-blue-300">
+              <option value="">Select group…</option>
+              <option value="Solar">☀️ Solar</option>
+              <option value="Wind">💨 Wind</option>
+              <option value="Hydro">💧 Hydroelectric</option>
+              <option value="Tidal">🌊 Tidal</option>
+              <option value="Biomass">🌱 Biomass</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="req font-semibold">Week</span>
+            <select id="week" class="mt-1 w-full border rounded-lg p-2">
+              <option value="">Select…</option>
+              <option>Week 1 — Research</option>
+              <option>Week 2 — Design</option>
+              <option>Week 3 — Build & Test</option>
+              <option>Week 4 — Build & Test</option>
+              <option>Week 5 — Present</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="req font-semibold">Date</span>
+            <input id="date" type="date" class="mt-1 w-full border rounded-lg p-2" />
+          </label>
+          <label class="block">
+            <span class="font-semibold">Supervisor</span>
+            <input id="supervisor" type="text" placeholder="Teacher / Mentor name" class="mt-1 w-full border rounded-lg p-2" />
+          </label>
+        </div>
+        <label class="block mt-4">
+          <span class="req font-semibold">Group Members</span>
+          <textarea id="members" rows="2" placeholder="List names separated by commas"
+            class="mt-1 w-full border rounded-lg p-2"></textarea>
+        </label>
+      </section>
+
+      <!-- Activities -->
+      <section id="activities" class="section">
+        <div class="mb-6 flex items-center justify-between">
+          <div>
+            <h2 class="text-2xl md:text-3xl font-bold">Activities Log</h2>
+            <p class="text-gray-600">Capture what the team did today. Add multiple entries.</p>
+          </div>
+          <span id="phaseBadge" class="badge bg-blue-100 text-blue-700">Phase: —</span>
+        </div>
+
+        <div class="grid-auto">
+          <label class="block">
+            <span class="req font-semibold">Phase</span>
+            <select id="phase" class="mt-1 w-full border rounded-lg p-2">
+              <option value="">Select phase…</option>
+              <option>Research</option>
+              <option>Design</option>
+              <option>Build</option>
+              <option>Test</option>
+              <option>Present</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="req font-semibold">Activities Completed</span>
+            <input id="tasks" type="text" placeholder="e.g., Cut blades, assembled hub"
+                   class="mt-1 w-full border rounded-lg p-2" />
+          </label>
+          <label class="block">
+            <span class="font-semibold">Materials / Tools</span>
+            <input id="materials" type="text" placeholder="e.g., Plastic bottle, scissors, pin"
+                   class="mt-1 w-full border rounded-lg p-2" />
+          </label>
+          <label class="block">
+            <span class="font-semibold">Evidence / Links</span>
+            <input id="evidence" type="text" placeholder="e.g., https://photos.app/…"
+                   class="mt-1 w-full border rounded-lg p-2" />
+          </label>
+        </div>
+        <label class="block mt-3">
+          <span class="font-semibold">Challenges & Fixes</span>
+          <textarea id="issues" rows="2" placeholder="What went wrong? How did you fix or plan to fix it?"
+            class="mt-1 w-full border rounded-lg p-2"></textarea>
+        </label>
+        <div class="mt-4 flex gap-2">
+          <button id="addActivity" class="top-nav-btn action" type="button">➕ Add Activity</button>
+        </div>
+
+        <div class="mt-6">
+          <h3 class="text-xl font-bold mb-2">Activity Timeline</h3>
+          <div id="activityList" class="space-y-3"></div>
+        </div>
+      </section>
+
+      <!-- Measurements -->
+      <section id="measurements" class="section">
+        <div class="mb-6">
+          <h2 class="text-2xl md:text-3xl font-bold">Measurements</h2>
+          <p class="text-gray-600">Fields adapt to the selected group.</p>
+        </div>
+
+        <label class="block">
+          <span class="font-semibold">Test Conditions</span>
+          <input id="conditions" type="text" placeholder="e.g., fan speed medium; sunny; water flow steady"
+                 class="mt-1 w-full border rounded-lg p-2" />
+        </label>
+
+        <div id="groupFields" class="mt-4 space-y-4"></div>
+      </section>
+
+      <!-- Review & Export -->
+      <section id="review" class="section">
+        <div class="mb-6">
+          <h2 class="text-2xl md:text-3xl font-bold">Review & Export</h2>
+          <p class="text-gray-600">Preview your data and export a Word report.</p>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-6">
+          <div class="card p-4">
+            <h3 class="text-lg font-semibold mb-2">Summary</h3>
+            <div id="summary" class="text-gray-700 space-y-1"></div>
+          </div>
+          <div class="card p-4">
+            <h3 class="text-lg font-semibold mb-2">Measurement Snapshot</h3>
+            <div id="measureSummary" class="text-gray-700 space-y-1"></div>
+          </div>
+        </div>
+
+        <div class="mt-6 flex items-center gap-3">
+          <button id="exportDocx" class="top-nav-btn action" type="button">⬇️ Download Word Report</button>
+          <a id="docxLink" class="text-blue-700 underline hidden" download>Open last exported report</a>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t px-6 md:px-10 py-4 flex items-center justify-between text-sm text-gray-600">
+      <div>Renewable Energy Progress Recorder</div>
+      <div id="status">Autosave: <span class="text-emerald-600">ready</span></div>
+    </footer>
+  </div>
+
+  <!-- tiny toast -->
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    /* ========= helpers & state ========= */
+    const $ = (s, r=document) => r.querySelector(s);
+    const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
+    const storeKey = 're_progress_v1';
+
+    function toast(msg){
+      const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+      setTimeout(()=> t.classList.remove('show'), 1200);
+    }
+
+    const state = {
+      intake: { group:'', week:'', date:'', supervisor:'', members:'' },
+      activities: [],
+      measures: { conditions:'', byGroup:{} }
+    };
+
+    const sectionColors = {
+      "Solar":   { bg:"bg-yellow-50", badge:"bg-yellow-100 text-yellow-700" },
+      "Wind":    { bg:"bg-blue-50",   badge:"bg-blue-100 text-blue-700" },
+      "Hydro":   { bg:"bg-cyan-50",   badge:"bg-cyan-100 text-cyan-700" },
+      "Tidal":   { bg:"bg-indigo-50", badge:"bg-indigo-100 text-indigo-700" },
+      "Biomass": { bg:"bg-green-50",  badge:"bg-green-100 text-green-700" }
+    };
+
+    function load() {
+      try { const raw = localStorage.getItem(storeKey); if (raw) Object.assign(state, JSON.parse(raw)); }
+      catch(e){ console.warn('Failed to parse saved data', e); }
+    }
+    function save(manual=false) {
+      localStorage.setItem(storeKey, JSON.stringify(state));
+      const now = new Date().toLocaleTimeString();
+      $('#status').innerHTML = `Autosave: <span class="text-blue-700">saved ${now}</span>`;
+      if (manual) toast('Saved');
+      setTimeout(()=> $('#status').innerHTML = 'Autosave: <span class="text-emerald-600">ready</span>', 1200);
+      updateProgress();
+    }
+    function clearAll() { if (confirm('Clear all saved data for this form?')) { localStorage.removeItem(storeKey); location.reload(); } }
+    function updateProgress(){
+      const required = [ state.intake.group, state.intake.week, state.intake.date, state.intake.members ];
+      const filled = required.filter(Boolean).length;
+      $('#progress').style.width = Math.round((filled / required.length) * 100) + '%';
+    }
+
+    /* ========= UI ========= */
+    function bindTabs(){
+      $$('#tabs .top-nav-btn').forEach(b=>{
+        b.addEventListener('click', ()=>{
+          $$('#tabs .top-nav-btn').forEach(x=>x.classList.remove('active'));
+          b.classList.add('active');
+          const target = b.dataset.target;
+          $$('.section').forEach(s=> s.classList.remove('active'));
+          $('#'+target).classList.add('active');
+          if (target==='review') renderReview();
+          window.scrollTo({top:0, behavior:'smooth'});
+        });
+      });
+    }
+
+    function bindIntake(){
+      ['group','week','date','supervisor','members'].forEach(id=>{
+        const el = $('#'+id);
+        if (state.intake[id]) el.value = state.intake[id];
+        el.addEventListener('input', ()=>{
+          state.intake[id] = el.value;
+          if (id==='group') { renderGroupSpecific(); renderPhaseBadge(); }
+          save();
+        });
+      });
+      renderPhaseBadge();
+      renderGroupSpecific();
+    }
+
+    function renderPhaseBadge(){
+      const g = state.intake.group;
+      const col = sectionColors[g]?.badge || 'bg-gray-100 text-gray-600';
+      const badge = $('#phaseBadge');
+      badge.className = `badge ${col}`;
+      badge.textContent = 'Phase: ' + ($('#phase').value || '—');
+    }
+
+    function bindActivities(){
+      $('#phase').addEventListener('input', ()=>{ renderPhaseBadge(); save(); });
+      $('#addActivity').addEventListener('click', ()=>{
+        const phase = $('#phase').value.trim();
+        const tasks = $('#tasks').value.trim();
+        if (!phase || !tasks) { alert('Please enter at least Phase and Activities Completed.'); return; }
+        state.activities.push({
+          phase, tasks,
+          materials: $('#materials').value.trim(),
+          evidence: $('#evidence').value.trim(),
+          issues: $('#issues').value.trim(),
+          timestamp: new Date().toISOString()
+        });
+        $('#tasks').value = ''; $('#materials').value=''; $('#evidence').value=''; $('#issues').value='';
+        save(true); renderActivities();
+      });
+      renderActivities();
+    }
+
+    function renderActivities(){
+      const wrap = $('#activityList'); wrap.innerHTML = '';
+      if (!state.activities.length){ wrap.innerHTML = '<div class="text-gray-500">No activities added yet.</div>'; return; }
+      state.activities.forEach((a,idx)=>{
+        const item = document.createElement('div');
+        item.className = 'p-3 rounded-xl border '+(sectionColors[state.intake.group]?.bg || 'bg-gray-50');
+        const time = new Date(a.timestamp).toLocaleString();
+        item.innerHTML = `
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="font-semibold">${idx+1}. ${a.phase}</div>
+              <div class="text-gray-700"><span class="font-semibold">Tasks:</span> ${escapeHtml(a.tasks)}</div>
+              ${a.materials ? `<div class="text-gray-700"><span class="font-semibold">Materials:</span> ${escapeHtml(a.materials)}</div>`:''}
+              ${a.evidence ? `<div class="text-gray-700"><span class="font-semibold">Evidence:</span> ${escapeHtml(a.evidence)}</div>`:''}
+              ${a.issues ? `<div class="text-gray-700"><span class="font-semibold">Challenges:</span> ${escapeHtml(a.issues)}</div>`:''}
+              <div class="text-xs text-gray-500 mt-1">${time}</div>
+            </div>
+            <div class="flex flex-col gap-2">
+              <button class="top-nav-btn action" data-idx="${idx}" data-act="edit" type="button">✏️ Edit</button>
+              <button class="top-nav-btn action" data-idx="${idx}" data-act="delete" type="button">🗑️ Remove</button>
+            </div>
+          </div>`;
+        wrap.appendChild(item);
+      });
+
+      $$('#activityList .action').forEach(btn=>{
+        btn.addEventListener('click', ()=>{
+          const i = +btn.dataset.idx, act = btn.dataset.act;
+          if (act==='delete'){
+            if (confirm('Delete this activity?')) { state.activities.splice(i,1); save(true); renderActivities(); }
+          } else if (act==='edit'){
+            const a = state.activities[i];
+            $('#phase').value = a.phase; $('#tasks').value = a.tasks;
+            $('#materials').value = a.materials; $('#evidence').value = a.evidence;
+            $('#issues').value = a.issues;
+            state.activities.splice(i,1); save(true); renderActivities();
+            renderPhaseBadge(); window.scrollTo({top:0, behavior:'smooth'});
+          }
+        });
+      });
+    }
+
+    function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;' }[m])); }
+
+    const groupFieldDefs = {
+      Solar: [
+        { id:'solar_time', label:'Melt/Soften Time (minutes)', type:'number', step:'0.1' },
+        { id:'solar_reflector_angle', label:'Reflector Angle (degrees)', type:'number', step:'1' }
+      ],
+      Wind: [
+        { id:'wind_rpm', label:'RPM (10s count ×6)', type:'number', step:'1' },
+        { id:'wind_blades', label:'Blade Count', type:'number', step:'1' },
+        { id:'wind_angle', label:'Blade Angle (degrees)', type:'number', step:'1' }
+      ],
+      Hydro: [
+        { id:'hydro_rpm', label:'RPM', type:'number', step:'1' },
+        { id:'hydro_lift_mass', label:'Lifted Mass (g)', type:'number', step:'1' },
+        { id:'hydro_lift_time', label:'Time to Lift (s)', type:'number', step:'0.1' }
+      ],
+      Tidal: [
+        { id:'tidal_amp', label:'Lever Tip Amplitude (cm)', type:'number', step:'0.1' },
+        { id:'tidal_fulcrum', label:'Fulcrum Position (cm from end)', type:'number', step:'0.1' }
+      ],
+      Biomass: [
+        { id:'bio_steps', label:'Process Stages Present (0–5)', type:'number', step:'1' },
+        { id:'bio_clarity', label:'Clarity of Labels (1–5)', type:'number', step:'1' }
+      ]
+    };
+
+    function renderGroupSpecific(){
+      const g = state.intake.group;
+      const wrap = $('#groupFields'); wrap.innerHTML = '';
+      if (!g){ wrap.innerHTML = '<div class="text-gray-500">Select a Group in Intake to see measurement fields.</div>'; return; }
+      const defs = groupFieldDefs[g] || [];
+      defs.forEach(def=>{
+        const val = (state.measures.byGroup[g]||{})[def.id] || '';
+        const box = document.createElement('label');
+        box.className = 'block';
+        box.innerHTML = `
+          <span class="font-semibold">${def.label}</span>
+          <input type="${def.type}" step="${def.step}" id="${def.id}" class="mt-1 w-full border rounded-lg p-2" value="${val}">
+        `;
+        wrap.appendChild(box);
+        box.querySelector('input').addEventListener('input', (e)=>{
+          state.measures.byGroup[g] = state.measures.byGroup[g] || {};
+          state.measures.byGroup[g][def.id] = e.target.value;
+          save();
+        });
+      });
+      $('#conditions').value = state.measures.conditions || '';
+    }
+
+    function bindMeasurements(){
+      $('#conditions').addEventListener('input', (e)=>{ state.measures.conditions = e.target.value; save(); });
+      renderGroupSpecific();
+    }
+
+    function renderReview(){
+      const s = $('#summary'); const m = $('#measureSummary');
+      const {group, week, date, supervisor, members} = state.intake;
+      s.innerHTML = `
+        <div><span class="font-semibold">Group:</span> ${group || '—'}</div>
+        <div><span class="font-semibold">Week:</span> ${week || '—'}</div>
+        <div><span class="font-semibold">Date:</span> ${date || '—'}</div>
+        <div><span class="font-semibold">Supervisor:</span> ${supervisor || '—'}</div>
+        <div><span class="font-semibold">Members:</span> ${members || '—'}</div>
+        <div class="mt-3 font-semibold">Activities (${state.activities.length}):</div>
+        <ul class="list-disc ml-6">
+          ${state.activities.map(a=> `<li><b>${a.phase}:</b> ${escapeHtml(a.tasks)}</li>`).join('') || '<li>—</li>'}
+        </ul>
+      `;
+      const g = state.intake.group;
+      const defs = groupFieldDefs[g] || [];
+      const byG = state.measures.byGroup[g] || {};
+      m.innerHTML = `
+        <div><span class="font-semibold">Group:</span> ${g || '—'}</div>
+        <div><span class="font-semibold">Conditions:</span> ${state.measures.conditions || '—'}</div>
+        ${defs.length ? '<div class="mt-2 font-semibold">Key Metrics:</div>':''}
+        <ul class="list-disc ml-6">
+          ${defs.map(d=> `<li>${d.label}: <b>${byG[d.id] ?? '—'}</b></li>`).join('')}
+        </ul>
+      `;
+    }
+
+    /* ========= Export: .docx when possible, .doc fallback otherwise ========= */
+    function saveBlob(blob, filename){
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click();
+      setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); }, 500);
+      const link = $('#docxLink');
+      link.classList.remove('hidden'); link.href = url; link.download = filename;
+      link.textContent = 'Open last exported report';
+    }
+
+    async function exportReport(){
+      // Try .docx first if the library is present (works great on GitHub Pages)
+      if (window.docx) {
+        try { await exportDocx(); toast('Exported .docx'); return; }
+        catch(e){ console.warn('docx export failed, falling back to .doc', e); }
+      }
+      // Fallback: pure HTML -> .doc (opens in Word, works offline and from file://)
+      exportDocFallback();
+      toast('Exported .doc (fallback)');
+    }
+
+    async function exportDocx(){
+      const { Document, Packer, Paragraph, HeadingLevel, TextRun, AlignmentType, Table, TableRow, TableCell, WidthType, BorderStyle } = window.docx;
+
+      const g = state.intake.group || '—';
+      const doc = new Document({
+        styles: {
+          default: {
+            document: { run: { font: "Times New Roman", size: 22 }, paragraph: { spacing: { line: 360 }, indent: { firstLine: 720 } } },
+            heading1: { run: { font: "Times New Roman", size: 28, bold: true }, paragraph: { spacing: { line: 360 }, indent: { firstLine: 0 } } },
+            heading2: { run: { font: "Times New Roman", size: 26, bold: true }, paragraph: { spacing: { line: 360 }, indent: { firstLine: 0 } } },
+          }
+        }
+      });
+
+      const P = (text) => new Paragraph({ children: [ new TextRun(String(text||'')) ] });
+
+      const header = [
+        new Paragraph({ text: "Renewable Energy Project — Progress Report", heading: HeadingLevel.HEADING_1, alignment: AlignmentType.CENTER }),
+        P("")
+      ];
+      const meta = [
+        new Paragraph({ text: "Project & Team", heading: HeadingLevel.HEADING_2 }),
+        P(`Group: ${state.intake.group || '—'}`),
+        P(`Week: ${state.intake.week || '—'}`),
+        P(`Date: ${state.intake.date || '—'}`),
+        P(`Supervisor: ${state.intake.supervisor || '—'}`),
+        P(`Members: ${state.intake.members || '—'}`),
+        P("")
+      ];
+
+      const actRows = [
+        new TableRow({ children: ["#", "Phase", "Activities", "Materials", "Evidence/Links", "Challenges"].map(t => new TableCell({ children:[P(t)], width: { size: 15, type: WidthType.PERCENTAGE } })) })
+      ];
+      state.activities.forEach((a, i)=>{
+        actRows.push(new TableRow({
+          children: [
+            new TableCell({ children:[P(i+1)] }),
+            new TableCell({ children:[P(a.phase || '')] }),
+            new TableCell({ children:[P(a.tasks || '')] }),
+            new TableCell({ children:[P(a.materials || '')] }),
+            new TableCell({ children:[P(a.evidence || '')] }),
+            new TableCell({ children:[P(a.issues || '')] }),
+          ]
+        }));
+      });
+
+      const activitiesTable = new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: actRows,
+        borders: {
+          top: { style: BorderStyle.SINGLE, size: 1, color: "AAAAAA" },
+          bottom: { style: BorderStyle.SINGLE, size: 1, color: "AAAAAA" },
+          left: { style: BorderStyle.SINGLE, size: 1, color: "AAAAAA" },
+          right: { style: BorderStyle.SINGLE, size: 1, color: "AAAAAA" },
+          insideHorizontal: { style: BorderStyle.SINGLE, size: 1, color: "DDDDDD" },
+          insideVertical: { style: BorderStyle.SINGLE, size: 1, color: "DDDDDD" },
+        }
+      });
+
+      const defs = (groupFieldDefs[g] || []);
+      const byG = state.measures.byGroup[g] || {};
+      const measureParas = [
+        new Paragraph({ text: "Measurements", heading: HeadingLevel.HEADING_2 }),
+        P(`Test Conditions: ${state.measures.conditions || '—'}`),
+        ...defs.map(d => P(`${d.label}: ${byG[d.id] ?? '—'}`)),
+        P("")
+      ];
+
+      doc.addSection({ children: [ ...header, ...meta, new Paragraph({ text: "Activities", heading: HeadingLevel.HEADING_2 }), activitiesTable, P(""), ...measureParas ] });
+
+      const blob = await Packer.toBlob(doc);
+      const fname = `RE_Progress_${(g||'Group')}_${new Date().toISOString().slice(0,10)}.docx`;
+      saveBlob(blob, fname);
+    }
+
+    function exportDocFallback(){
+      const g = state.intake.group || '—';
+      const defs = groupFieldDefs[g] || [];
+      const byG = state.measures.byGroup[g] || {};
+
+      const html = `
+<!DOCTYPE html>
+<html xmlns:o='urn:schemas-microsoft-com:office:office'
+      xmlns:w='urn:schemas-microsoft-com:office:word'
+      xmlns='http://www.w3.org/TR/REC-html40'>
+<head><meta charset="utf-8">
+  <title>RE Progress Report</title>
+  <style>
+    @page { margin: 1in; }
+    body { font-family: "Times New Roman", serif; font-size: 12pt; line-height: 1.5; }
+    h1 { font-size: 20pt; text-align:center; margin: 0 0 12pt 0; }
+    h2 { font-size: 16pt; margin: 18pt 0 6pt 0; }
+    p { margin: 0 0 8pt 0; text-indent: .5in; }
+    .noindent { text-indent: 0; }
+    table { width:100%; border-collapse:collapse; margin: 8pt 0; }
+    th, td { border: 1px solid #aaa; padding: 6pt; vertical-align: top; }
+    ul { margin: 0 0 8pt 1in; }
+  </style>
+</head>
+<body>
+  <h1>Renewable Energy Project — Progress Report</h1>
+
+  <h2>Project & Team</h2>
+  <p class="noindent"><b>Group:</b> ${escapeHtml(state.intake.group || '—')}</p>
+  <p class="noindent"><b>Week:</b> ${escapeHtml(state.intake.week || '—')}</p>
+  <p class="noindent"><b>Date:</b> ${escapeHtml(state.intake.date || '—')}</p>
+  <p class="noindent"><b>Supervisor:</b> ${escapeHtml(state.intake.supervisor || '—')}</p>
+  <p class="noindent"><b>Members:</b> ${escapeHtml(state.intake.members || '—')}</p>
+
+  <h2>Activities</h2>
+  <table>
+    <tr><th>#</th><th>Phase</th><th>Activities</th><th>Materials</th><th>Evidence/Links</th><th>Challenges</th></tr>
+    ${state.activities.map((a,i)=>`
+      <tr>
+        <td>${i+1}</td>
+        <td>${escapeHtml(a.phase||'')}</td>
+        <td>${escapeHtml(a.tasks||'')}</td>
+        <td>${escapeHtml(a.materials||'')}</td>
+        <td>${escapeHtml(a.evidence||'')}</td>
+        <td>${escapeHtml(a.issues||'')}</td>
+      </tr>`).join('')}
+  </table>
+
+  <h2>Measurements</h2>
+  <p class="noindent"><b>Conditions:</b> ${escapeHtml(state.measures.conditions || '—')}</p>
+  ${defs.length ? `<ul>${defs.map(d=>`<li>${escapeHtml(d.label)}: <b>${escapeHtml(byG[d.id] ?? '—')}</b></li>`).join('')}</ul>` : ''}
+
+</body>
+</html>`.trim();
+
+      const blob = new Blob([html], { type: "application/msword" });
+      const fname = `RE_Progress_${(g||'Group')}_${new Date().toISOString().slice(0,10)}.doc`;
+      saveBlob(blob, fname);
+    }
+
+    /* ========= init ========= */
+    function bindGlobal(){
+      $('#saveBtn').addEventListener('click', ()=> save(true));
+      $('#clearBtn').addEventListener('click', clearAll);
+      $('#printBtn').addEventListener('click', ()=> window.print());
+      $('#exportDocx').addEventListener('click', exportReport);
+      $('#phase').addEventListener('input', renderPhaseBadge);
+    }
+
+    function restoreToUI(){
+      ['group','week','date','supervisor','members'].forEach(id => { if (state.intake[id]) $('#'+id).value = state.intake[id]; });
+      renderActivities();
+      $('#conditions').value = state.measures.conditions || '';
+      renderGroupSpecific();
+      renderPhaseBadge();
+      updateProgress();
+    }
+
+    let saveTimer = null;
+    document.addEventListener('input', ()=>{
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(()=> save(false), 400);
+    });
+
+    document.addEventListener('keydown', (e)=>{
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const order = ['intake','activities','measurements','review'];
+      const cur = order.findIndex(id => $('#'+id).classList.contains('active'));
+      if (['ArrowRight','PageDown'].includes(e.key)) {
+        e.preventDefault(); const next = Math.min(cur+1, order.length-1);
+        if (next!==cur) switchTo(order[next]);
+      }
+      if (['ArrowLeft','PageUp'].includes(e.key)) {
+        e.preventDefault(); const prev = Math.max(cur-1, 0);
+        if (prev!==cur) switchTo(order[prev]);
+      }
+    });
+
+    function switchTo(id){
+      $$('#tabs .top-nav-btn').forEach(x => x.classList.toggle('active', x.dataset.target===id));
+      $$('.section').forEach(s=> s.classList.toggle('active', s.id===id));
+      if (id==='review') renderReview();
+      window.scrollTo({top:0, behavior:'smooth'});
+    }
+
+    load();
+    bindTabs();
+    bindIntake();
+    bindActivities();
+    bindMeasurements();
+    bindGlobal();
+    restoreToUI();
+  </script>
+</body>
+</html>
